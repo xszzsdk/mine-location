@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>高精度实时定位 - 矿山安全</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            color: #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 4px;
+            letter-spacing: 0.5px;
+            color: #f8fafc;
+        }
+
+        .header p {
+            font-size: 12px;
+            color: #64748b;
+        }
+
+        /* Status */
+        .status-wrap {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.loading {
+            background: rgba(245, 158, 11, 0.12);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.25);
+        }
+
+        .status-badge.success {
+            background: rgba(34, 197, 94, 0.12);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.25);
+        }
+
+        .status-badge.error {
+            background: rgba(239, 68, 68, 0.12);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.25);
+        }
+
+        .status-badge .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+        }
+
+        .status-badge.loading .dot { background: #fbbf24; animation: pulse 1.5s infinite; }
+        .status-badge.success .dot { background: #4ade80; animation: none; }
+        .status-badge.error .dot { background: #f87171; animation: none; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.7); }
+        }
+
+        /* Progress */
+        .progress-wrap {
+            margin-bottom: 16px;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #64748b;
+            margin-bottom: 6px;
+        }
+
+        .progress-bar-bg {
+            height: 6px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 3px;
+            transition: width 0.4s ease, background-color 0.4s ease;
+        }
+
+        .progress-bar-fill.good { background: #22c55e; }
+        .progress-bar-fill.medium { background: #f59e0b; }
+        .progress-bar-fill.poor { background: #ef4444; }
+
+        /* Cards */
+        .card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 18px;
+            margin-bottom: 14px;
+            backdrop-filter: blur(8px);
+        }
+
+        .card-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #64748b;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+        }
+
+        .coordinate-value {
+            font-family: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, monospace;
+            font-size: 24px;
+            font-weight: 700;
+            color: #2dd4bf;
+            word-break: break-all;
+            line-height: 1.35;
+        }
+
+        .coordinate-label {
+            font-size: 12px;
+            color: #475569;
+            margin-top: 4px;
+        }
+
+        /* Accuracy ring */
+        .accuracy-ring-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 10px 0 14px;
+        }
+
+        .accuracy-ring {
+            position: relative;
+            width: 110px;
+            height: 110px;
+        }
+
+        .accuracy-ring svg {
+            transform: rotate(-90deg);
+        }
+
+        .accuracy-ring-bg {
+            fill: none;
+            stroke: rgba(255,255,255,0.06);
+            stroke-width: 8;
+        }
+
+        .accuracy-ring-fill {
+            fill: none;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.5s ease, stroke 0.5s ease;
+        }
+
+        .accuracy-ring-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .accuracy-ring-number {
+            font-family: "SF Mono", monospace;
+            font-size: 22px;
+            font-weight: 700;
+            color: #f8fafc;
+            line-height: 1;
+        }
+
+        .accuracy-ring-unit {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        /* Info grid */
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .info-item {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+
+        .info-item.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .info-item-label {
+            font-size: 10px;
+            color: #475569;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        .info-item-value {
+            font-family: "SF Mono", monospace;
+            font-size: 15px;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+
+        .info-item-value.accuracy-good { color: #4ade80; }
+        .info-item-value.accuracy-medium { color: #fbbf24; }
+        .info-item-value.accuracy-poor { color: #f87171; }
+
+        /* Sample list mini */
+        .sample-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            font-size: 12px;
+        }
+
+        .sample-row:last-child { border-bottom: none; }
+
+        .sample-acc {
+            font-family: "SF Mono", monospace;
+            font-weight: 600;
+            font-size: 12px;
+        }
+
+        .sample-acc.best { color: #4ade80; }
+        .sample-acc.used { color: #fbbf24; }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 13px 18px;
+            border-radius: 11px;
+            border: none;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+            color: #fff;
+        }
+
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(14,165,233,0.28); }
+        .btn-primary:active { transform: translateY(0); }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.06);
+            color: #cbd5e1;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        /* Error */
+        .error-message {
+            background: rgba(239,68,68,0.08);
+            border: 1px solid rgba(239,68,68,0.18);
+            border-radius: 12px;
+            padding: 14px;
+            color: #fca5a5;
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 14px;
+        }
+
+        .error-message strong { color: #ef4444; display: block; margin-bottom: 4px; }
+
+        /* Tips */
+        .tips {
+            background: rgba(14,165,233,0.06);
+            border: 1px solid rgba(14,165,233,0.12);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 12px;
+            color: #7dd3fc;
+            line-height: 1.6;
+            margin-top: 10px;
+        }
+
+        .tips strong { color: #38bdf8; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: rgba(34,197,94,0.95);
+            color: #fff;
+            padding: 11px 22px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .hidden { display: none !important; }
+
+        @media (max-width: 380px) {
+            .coordinate-value { font-size: 20px; }
+            .header h1 { font-size: 18px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>高精度实时定位</h1>
+            <p>GPS / 北斗 / GLONASS / Galileo 多系统融合</p>
+        </div>
+
+        <div class="status-wrap">
+            <div id="statusBadge" class="status-badge loading">
+                <span class="dot"></span>
+                <span id="statusText">准备就绪</span>
+            </div>
+        </div>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+            <div class="progress-label">
+                <span id="progressLabel">采样中...</span>
+                <span id="progressCount">0 / 15</span>
+            </div>
+            <div class="progress-bar-bg">
+                <div id="progressBar" class="progress-bar-fill poor"></div>
+            </div>
+        </div>
+
+        <div id="errorBox" class="error-message hidden"></div>
+
+        <div id="resultArea" class="hidden">
+            <!-- Accuracy Ring -->
+            <div class="card" style="text-align:center;">
+                <div class="card-title" style="justify-content:center;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+                    当前定位精度
+                </div>
+                <div class="accuracy-ring-wrap">
+                    <div class="accuracy-ring">
+                        <svg width="110" height="110" viewBox="0 0 110 110">
+                            <circle class="accuracy-ring-bg" cx="55" cy="55" r="46"></circle>
+                            <circle id="accRingFill" class="accuracy-ring-fill" cx="55" cy="55" r="46"
+                                stroke-dasharray="289.03" stroke-dashoffset="289.03" stroke="#ef4444"></circle>
+                        </svg>
+                        <div class="accuracy-ring-text">
+                            <div class="accuracy-ring-number" id="accRingNumber">--</div>
+                            <div class="accuracy-ring-unit">米</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="font-size:12px;color:#64748b;" id="accRingDesc">等待定位数据</div>
+            </div>
+
+            <!-- Coordinates -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                    最优坐标 (WGS-84)
+                </div>
+                <div class="coordinate-value" id="latValue">--</div>
+                <div class="coordinate-label">纬度</div>
+                <div style="margin-top:10px;"></div>
+                <div class="coordinate-value" id="lngValue">--</div>
+                <div class="coordinate-label">经度</div>
+            </div>
+
+            <!-- Details -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                    定位详情
+                </div>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <div class="info-item-label">精度半径</div>
+                        <div class="info-item-value" id="accuracyValue">--</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">海拔高度</div>
+                        <div class="info-item-value" id="altitudeValue">--</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">方向角</div>
+                        <div class="info-item-value" id="headingValue">--</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">移动速度</div>
+                        <div class="info-item-value" id="speedValue">--</div>
+                    </div>
+                    <div class="info-item full-width">
+                        <div class="info-item-label">定位时间</div>
+                        <div class="info-item-value" id="timeValue">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sampling Stats -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"></path><path d="M18 20V4"></path><path d="M6 20v-4"></path></svg>
+                    采样统计 (最近10次)
+                </div>
+                <div id="sampleList" style="max-height:180px;overflow-y:auto;">
+                    <div style="font-size:12px;color:#475569;text-align:center;padding:10px;">暂无采样数据</div>
+                </div>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-primary" id="copyBtn" onclick="copyCoordinates()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    复制最优坐标
+                </button>
+                <button class="btn btn-secondary" id="refreshBtn" onclick="refreshLocation()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                    重新定位
+                </button>
+            </div>
+        </div>
+
+        <div id="startArea" style="text-align:center;margin-top:40px;">
+            <button class="btn btn-primary" style="width:100%;max-width:300px;" onclick="startLocation()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                开始高精度定位
+            </button>
+            <div class="tips" style="max-width:300px;margin:16px auto 0;text-align:left;">
+                <strong>提示：</strong>为获得最佳精度，请前往<strong>开阔地带</strong>，远离高楼遮挡。系统将连续采样并自动剔除异常值，保留精度最高的定位结果。
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">已复制最优坐标到剪贴板</div>
+
+    <script>
+        // ========== Configuration ==========
+        const CONFIG = {
+            maxSamples: 15,        // 最多采样次数
+            minSamples: 5,         // 最少采样次数（达到后才允许提前结束）
+            samplingTimeout: 25000, // 总采样超时时间(ms)
+            sampleIntervalMin: 800, // 两次采样最小间隔(ms)
+            accuracyThresholdGood: 10,   // <10m 算优秀
+            accuracyThresholdMedium: 30, // <30m 算良好
+            accuracyThresholdPoor: 100,  // <100m 算一般
+        };
+
+        // ========== State ==========
+        let samples = [];       // 所有原始采样
+        let filteredSamples = []; // 过滤后采样
+        let bestSample = null;  // 最优样本
+        let watchId = null;
+        let samplingTimer = null;
+        let isSampling = false;
+        let lastSampleTime = 0;
+
+        // ========== UI Helpers ==========
+        function setStatus(type, text) {
+            const badge = document.getElementById('statusBadge');
+            document.getElementById('statusText').textContent = text;
+            badge.className = 'status-badge ' + type;
+        }
+
+        function showError(title, message) {
+            const box = document.getElementById('errorBox');
+            box.innerHTML = '<strong>' + title + '</strong>' + message;
+            box.classList.remove('hidden');
+            document.getElementById('resultArea').classList.add('hidden');
+            document.getElementById('startArea').classList.add('hidden');
+            document.getElementById('progressWrap').classList.add('hidden');
+            setStatus('error', '定位失败');
+            stopSampling();
+        }
+
+        function hideError() {
+            document.getElementById('errorBox').classList.add('hidden');
+        }
+
+        function setProgress(pct, label) {
+            const bar = document.getElementById('progressBar');
+            bar.style.width = pct + '%';
+            if (pct >= 80) bar.className = 'progress-bar-fill good';
+            else if (pct >= 40) bar.className = 'progress-bar-fill medium';
+            else bar.className = 'progress-bar-fill poor';
+            if (label) document.getElementById('progressLabel').textContent = label;
+        }
+
+        function setAccuracyRing(accuracyMeters) {
+            const ring = document.getElementById('accRingFill');
+            const number = document.getElementById('accRingNumber');
+            const desc = document.getElementById('accRingDesc');
+            const circumference = 289.03; // 2 * PI * 46
+
+            if (accuracyMeters == null || isNaN(accuracyMeters)) {
+                ring.setAttribute('stroke-dashoffset', circumference);
+                number.textContent = '--';
+                desc.textContent = '等待定位数据';
+                return;
+            }
+
+            // Normalize: 0m = 100% full, 100m = 0% full, clamp
+            let pct = 1 - (accuracyMeters / 100);
+            if (pct < 0) pct = 0;
+            if (pct > 1) pct = 1;
+            const offset = circumference * (1 - pct);
+            ring.setAttribute('stroke-dashoffset', offset);
+
+            // Color
+            let color = '#ef4444';
+            let quality = '精度较差';
+            if (accuracyMeters <= CONFIG.accuracyThresholdGood) {
+                color = '#22c55e';
+                quality = '精度优秀';
+            } else if (accuracyMeters <= CONFIG.accuracyThresholdMedium) {
+                color = '#fbbf24';
+                quality = '精度良好';
+            } else if (accuracyMeters <= CONFIG.accuracyThresholdPoor) {
+                color = '#f97316';
+                quality = '精度一般';
+            }
+            ring.setAttribute('stroke', color);
+            number.textContent = accuracyMeters < 1 ? '<1' : accuracyMeters.toFixed(1);
+            desc.textContent = quality + ' (±' + accuracyMeters.toFixed(1) + 'm)';
+            desc.style.color = color;
+        }
+
+        function accuracyClass(m) {
+            if (m == null) return '';
+            if (m <= CONFIG.accuracyThresholdGood) return 'accuracy-good';
+            if (m <= CONFIG.accuracyThresholdMedium) return 'accuracy-medium';
+            return 'accuracy-poor';
+        }
+
+        // ========== Coordinate Formatting ==========
+        function formatCoord(val, isLat) {
+            if (val == null) return '--';
+            const abs = Math.abs(val);
+            const d = Math.floor(abs);
+            const min = Math.floor((abs - d) * 60);
+            const sec = ((abs - d) * 60 - min) * 60;
+            const dir = isLat ? (val >= 0 ? 'N' : 'S') : (val >= 0 ? 'E' : 'W');
+            return val.toFixed(7) + '° (' + d + '°' + min + '\'' + sec.toFixed(2) + '"' + dir + ')';
+        }
+
+        // ========== Sampling Logic ==========
+        function startLocation() {
+            if (!navigator.geolocation) {
+                showError('不支持定位', '您的浏览器不支持地理定位，请使用 Chrome / Safari / Edge 等现代浏览器。');
+                return;
+            }
+
+            // Reset
+            samples = [];
+            filteredSamples = [];
+            bestSample = null;
+            isSampling = true;
+            lastSampleTime = 0;
+
+            hideError();
+            document.getElementById('startArea').classList.add('hidden');
+            document.getElementById('resultArea').classList.add('hidden');
+            document.getElementById('progressWrap').classList.remove('hidden');
+            setStatus('loading', '正在连续采样优化精度...');
+            setProgress(0, '采样中，请持稳设备...');
+            setAccuracyRing(null);
+            updateSampleListUI();
+
+            // Clear any previous watch
+            if (watchId != null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            if (samplingTimer) {
+                clearTimeout(samplingTimer);
+                samplingTimer = null;
+            }
+
+            // Start watch
+            watchId = navigator.geolocation.watchPosition(
+                onPosition,
+                onWatchError,
+                {
+                    enableHighAccuracy: true,
+                    timeout: 12000,
+                    maximumAge: 0
+                }
+            );
+
+            // Hard timeout
+            samplingTimer = setTimeout(() => {
+                if (isSampling) finalizeSampling('timeout');
+            }, CONFIG.samplingTimeout);
+        }
+
+        function onPosition(position) {
+            if (!isSampling) return;
+
+            const now = Date.now();
+            if (now - lastSampleTime < CONFIG.sampleIntervalMin) return; // throttle
+            lastSampleTime = now;
+
+            const coords = position.coords;
+            const sample = {
+                lat: coords.latitude,
+                lng: coords.longitude,
+                accuracy: coords.accuracy,
+                altitude: coords.altitude,
+                altitudeAccuracy: coords.altitudeAccuracy,
+                heading: coords.heading,
+                speed: coords.speed,
+                timestamp: position.timestamp,
+                timeStr: new Date(position.timestamp).toLocaleTimeString('zh-CN')
+            };
+
+            samples.push(sample);
+            processSamples();
+            updateUIProgress();
+
+            // Auto-stop conditions
+            const len = filteredSamples.length;
+            if (len >= CONFIG.maxSamples) {
+                finalizeSampling('max_samples');
+                return;
+            }
+            if (len >= CONFIG.minSamples && bestSample && bestSample.accuracy <= CONFIG.accuracyThresholdGood) {
+                // Already excellent, can stop early
+                finalizeSampling('excellent');
+                return;
+            }
+        }
+
+        function onWatchError(error) {
+            // During sampling, some errors are tolerable (e.g. temporary loss)
+            // Only abort if we have zero samples and it's a permission error
+            if (samples.length === 0) {
+                handleFatalError(error);
+            }
+        }
+
+        function handleFatalError(error) {
+            let title = '定位失败';
+            let msg = '';
+            switch (error.code) {
+                case error.PERMISSION_DENIED:
+                    title = '权限被拒绝';
+                    msg = '请允许浏览器获取位置权限。手机用户请检查 设置 > 隐私 > 位置权限。';
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    title = '位置不可用';
+                    msg = '无法获取卫星信号。请移动到开阔地带，远离高楼或室内遮挡。';
+                    break;
+                case error.TIMEOUT:
+                    title = '定位超时';
+                    msg = '获取位置超时。请检查网络连接，或稍后重试。';
+                    break;
+                default:
+                    msg = '未知错误: ' + (error.message || '');
+            }
+            showError(title, msg);
+        }
+
+        function processSamples() {
+            // 1. Filter out samples with no accuracy or very poor accuracy (>500m)
+            let valid = samples.filter(s => s.accuracy != null && s.accuracy < 500);
+            if (valid.length === 0) return;
+
+            // 2. Outlier rejection using IQR on accuracy
+            const accs = valid.map(s => s.accuracy).sort((a, b) => a - b);
+            const q1 = percentile(accs, 0.25);
+            const q3 = percentile(accs, 0.75);
+            const iqr = q3 - q1;
+            const lower = q1 - 1.5 * iqr;
+            const upper = q3 + 1.5 * iqr;
+
+            filteredSamples = valid.filter(s => s.accuracy >= lower && s.accuracy <= upper);
+            if (filteredSamples.length === 0) filteredSamples = valid; // fallback
+
+            // 3. Pick best (lowest accuracy)
+            bestSample = filteredSamples.reduce((a, b) => (a.accuracy <= b.accuracy ? a : b));
+        }
+
+        function percentile(sortedArr, p) {
+            if (sortedArr.length === 0) return 0;
+            if (sortedArr.length === 1) return sortedArr[0];
+            const idx = (sortedArr.length - 1) * p;
+            const base = Math.floor(idx);
+            const rest = idx - base;
+            if (sortedArr[base + 1] !== undefined) {
+                return sortedArr[base] + rest * (sortedArr[base + 1] - sortedArr[base]);
+            }
+            return sortedArr[base];
+        }
+
+        function updateUIProgress() {
+            const pct = Math.min(100, (samples.length / CONFIG.maxSamples) * 100);
+            let label = '采样中，请持稳设备...';
+            if (bestSample) {
+                label = '最佳精度: ±' + bestSample.accuracy.toFixed(1) + 'm';
+            }
+            setProgress(pct, label);
+            document.getElementById('progressCount').textContent = samples.length + ' / ' + CONFIG.maxSamples;
+            updateSampleListUI();
+
+            if (bestSample) {
+                setAccuracyRing(bestSample.accuracy);
+            }
+        }
+
+        function updateSampleListUI() {
+            const container = document.getElementById('sampleList');
+            if (samples.length === 0) {
+                container.innerHTML = '<div style="font-size:12px;color:#475569;text-align:center;padding:10px;">暂无采样数据</div>';
+                return;
+            }
+            let html = '';
+            // Show last 10
+            const display = samples.slice(-10);
+            display.forEach((s, idx) => {
+                const globalIdx = samples.length - display.length + idx;
+                const isBest = bestSample && s === bestSample;
+                const isFiltered = filteredSamples.includes(s);
+                let cls = '';
+                let tag = '';
+                if (isBest) {
+                    cls = 'best';
+                    tag = ' 最优';
+                } else if (!isFiltered) {
+                    cls = '';
+                    tag = ' 已剔除';
+                } else {
+                    cls = 'used';
+                    tag = '';
+                }
+                html += '<div class="sample-row">' +
+                    '<span style="color:#475569;">#' + (globalIdx + 1) + ' ' + s.timeStr + tag + '</span>' +
+                    '<span class="sample-acc ' + cls + '">±' + s.accuracy.toFixed(1) + 'm</span>' +
+                    '</div>';
+            });
+            container.innerHTML = html;
+        }
+
+        function finalizeSampling(reason) {
+            if (!isSampling) return;
+            isSampling = false;
+
+            if (watchId != null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            if (samplingTimer) {
+                clearTimeout(samplingTimer);
+                samplingTimer = null;
+            }
+
+            if (!bestSample) {
+                showError('定位失败', '未能获取有效定位数据。请检查设备定位功能是否开启，或移动到开阔地带重试。');
+                return;
+            }
+
+            // Render final results
+            document.getElementById('latValue').textContent = formatCoord(bestSample.lat, true);
+            document.getElementById('lngValue').textContent = formatCoord(bestSample.lng, false);
+
+            const accVal = document.getElementById('accuracyValue');
+            accVal.textContent = '±' + bestSample.accuracy.toFixed(1) + ' 米';
+            accVal.className = 'info-item-value ' + accuracyClass(bestSample.accuracy);
+
+            document.getElementById('altitudeValue').textContent = bestSample.altitude != null
+                ? bestSample.altitude.toFixed(1) + ' 米' : '未知';
+            document.getElementById('headingValue').textContent = bestSample.heading != null
+                ? bestSample.heading.toFixed(0) + '°' : '未知';
+            document.getElementById('speedValue').textContent = bestSample.speed != null
+                ? (bestSample.speed * 3.6).toFixed(1) + ' km/h' : '未知';
+            document.getElementById('timeValue').textContent = new Date(bestSample.timestamp).toLocaleString('zh-CN');
+
+            setAccuracyRing(bestSample.accuracy);
+            updateSampleListUI();
+
+            document.getElementById('progressWrap').classList.add('hidden');
+            document.getElementById('resultArea').classList.remove('hidden');
+            setStatus('success', '高精度定位完成');
+        }
+
+        function stopSampling() {
+            isSampling = false;
+            if (watchId != null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            if (samplingTimer) {
+                clearTimeout(samplingTimer);
+                samplingTimer = null;
+            }
+        }
+
+        function refreshLocation() {
+            stopSampling();
+            startLocation();
+        }
+
+        function copyCoordinates() {
+            if (!bestSample) return;
+            const text = bestSample.lat.toFixed(7) + ', ' + bestSample.lng.toFixed(7);
+            const fallback = () => {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(fallback).then(showToast);
+            } else {
+                fallback();
+                showToast();
+            }
+        }
+
+        function showToast() {
+            const toast = document.getElementById('toast');
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        // On load
+        setStatus('loading', '准备就绪');
+        document.getElementById('statusBadge').className = 'status-badge success';
+        document.getElementById('statusText').textContent = '点击按钮开始定位';
+    </script>
+</body>
+</html>
